@@ -39,19 +39,20 @@ if start in ad_to_id:
         rota, sure = r_planlayici_app.en_kisa_sure_bul(start, end, duraklar)
         
         if sure != -1:
+            rota_isimleri = [duraklar[i].ad for i in rota]
             print(f"  Basarili!")
             print(f"  Sure: {sure:.1f} dk")
             print(f"  Durak sayisi: {len(rota)}")
-            print(f"  Baslangic: '{rota[0]}'")
-            print(f"  Bitis: '{rota[-1]}'")
-            print(f"  Rota: {' -> '.join(rota)}")
+            print(f"  Baslangic: '{rota_isimleri[0]}'")
+            print(f"  Bitis: '{rota_isimleri[-1]}'")
+            print(f"  Rota: {' -> '.join(rota_isimleri)}")
             
             # Kontrol
-            if rota[0] == start and rota[-1] == end:
+            if r_planlayici_app.isim_anahtari(rota_isimleri[0]) == r_planlayici_app.isim_anahtari(start) and r_planlayici_app.isim_anahtari(rota_isimleri[-1]) == r_planlayici_app.isim_anahtari(end):
                 print("  ✓ BASARILI: Baslangic ve bitis dogru!")
             else:
-                print(f"  X HATA: Baslangic: '{rota[0]}' (beklenen: '{start}')")
-                print(f"  X HATA: Bitis: '{rota[-1]}' (beklenen: '{end}')")
+                print(f"  X HATA: Baslangic: '{rota_isimleri[0]}' (beklenen: '{start}')")
+                print(f"  X HATA: Bitis: '{rota_isimleri[-1]}' (beklenen: '{end}')")
         else:
             print("  X Rota bulunamadi!")
 else:

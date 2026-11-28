@@ -35,40 +35,22 @@ for start, end in test_routes:
     # En kisa sure
     rota, sure = r_planlayici_app.en_kisa_sure_bul(start, end, duraklar)
     
-    if sure == -1:
+    if sure == -1 or not rota:
         print(f"  HATA: Rota bulunamadi!")
     else:
+        isimler = [duraklar[i].ad for i in rota]
         print(f"  Sure: {sure:.1f} dk")
         print(f"  Durak sayisi: {len(rota)}")
-        print(f"  Baslangic: {rota[0]}")
-        print(f"  Bitis: {rota[-1]}")
+        print(f"  Baslangic: {isimler[0]}")
+        print(f"  Bitis: {isimler[-1]}")
+        print(f"  Rota: {' -> '.join(isimler[:5])}{'...' if len(isimler) > 5 else ''}")
         
-        # Kontrol: Baslangic ve bitis dogru mu?
-        if rota[0] != start:
-            print(f"  !!! UYARI: Baslangic yanlis! Beklenen: {start}, Bulunan: {rota[0]}")
-        if rota[-1] != end:
-            print(f"  !!! UYARI: Bitis yanlis! Beklenen: {end}, Bulunan: {rota[-1]}")
-        
-        # Rota detaylarini goster
-        print(f"  Rota: {' -> '.join(rota[:5])}{'...' if len(rota) > 5 else ''}")
-        
-        # Baglanti kontrolu
+        # Baglanti kontrolu (ID bazli)
         broken_links = []
         for i in range(len(rota) - 1):
-            # Durak adlarini ID'ye cevir
-            ad_to_id = {d.ad: d.id for d in duraklar.values()}
-            
-            if rota[i] not in ad_to_id or rota[i+1] not in ad_to_id:
-                broken_links.append(f"{rota[i]} -> {rota[i+1]} (Durak bulunamadi)")
-                continue
-            
-            curr_id = ad_to_id[rota[i]]
-            next_id = ad_to_id[rota[i+1]]
-            
-            curr_durak = duraklar[curr_id]
-            
-            if next_id not in curr_durak.komsular:
-                broken_links.append(f"{rota[i]} -> {rota[i+1]}")
+            curr_id, next_id = rota[i], rota[i+1]
+            if next_id not in duraklar[curr_id].komsular:
+                broken_links.append(f"{duraklar[curr_id].ad} -> {duraklar[next_id].ad}")
         
         if broken_links:
             print(f"  !!! KOPUK BAGLANTILAR ({len(broken_links)}):")

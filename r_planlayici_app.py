@@ -909,6 +909,160 @@ def secenekleri_olustur(duraklar_sozlugu):
     return sirali, etiket_haritasi
 
 
+_ASCII_TABLO = str.maketrans("ıişğüöç", "iisguoc")
+_TUR_IKON_SIRASI = [
+    ("metro", "🚇 Metro"),
+    ("metrobus", "🚍 Metrobüs"),
+    ("ferry", "⛴️ Vapur"),
+    ("bus", "🚌 Otobüs"),
+]
+
+
+def _metin_ascii(s):
+    return tr_lower(s).translate(_ASCII_TABLO)
+
+
+def durak_arama_indeksi_olustur(duraklar_sozlugu, etiket_haritasi=None):
+    """
+    Yazarak durak arama için ön-hesaplanmış hızlı indeks üretir.
+    Her kayıt: {
+        'etiket': str,
+        'semt': str,
+        'turler': tuple[str],
+        'rozet': str,          # Örn: '🚇 Metro · ⛴️ Vapur · 🚌 Otobüs'
+        'kisa_ikon': str,      # Örn: '🚇 ⛴️ 🚌'
+        'hat_ornekleri': str,  # Örn: 'M4, 14A, 15F'
+        'hub_puani': int,
+        'norm': str,
+        'ascii': str,
+        'kelimeler_ascii': tuple[str],
+    }
+    """
+    if etiket_haritasi is None:
+        _, etiket_haritasi = secenekleri_olustur(duraklar_sozlugu)
+
+    indeks = []
+    for etiket, ids in etiket_haritasi.items():
+        turler_set = set()
+        hatlar = []
+        baglanti_sayisi = 0
+        d0 = duraklar_sozlugu[ids[0]]
+        semt = _en_yakin_semt(d0.lat, d0.lon)
+
+        for did in ids:
+            d = duraklar_sozlugu[did]
+            baglanti_sayisi += len(d.komsular)
+            for val in d.komsular.values():
+                tur = val[3] if len(val) > 3 else "bus"
+                if tur == "walking":
+                    continue
+                turler_set.add(tur)
+                h_list = val[4] if len(val) > 4 and isinstance(val[4], list) else []
+                for h in h_list:
+                    hs = str(h).strip()
+                    if hs and hs not in ("BUS", "METRO", "FERRY", "METROBUS", "YURUYUS", "BAGLANTI") and hs not in hatlar:
+                        if hs.startswith("34") and (len(hs) == 2 or hs[2:].isalpha()):
+                            turler_set.add("metrobus")
+                        hatlar.append(hs)
+
+        if not turler_set:
+            turler_set.add("bus")
+
+        sirali_turler = tuple(t for t, _ in _TUR_IKON_SIRASI if t in turler_set)
+        rozet_parcalari = [ad for t, ad in _TUR_IKON_SIRASI if t in turler_set]
+        kisa_ikon = " ".join(ad.split()[0] for ad in rozet_parcalari)
+
+        # Önem / Hub puanı: Raylı sistem, metrobüs ve iskele merkezleri aramada üstte çıksın
+        hub_puani = min(baglanti_sayisi, 60)
+        if "metro" in turler_set:
+            hub_puani += 120
+        if "metrobus" in turler_set:
+            hub_puani += 110
+        if "ferry" in turler_set:
+            hub_puani += 95
+
+        norm = tr_lower(etiket)
+        asc = _metin_ascii(etiket)
+        temel_ad = etiket.split(" (")[0]
+        temel_norm = tr_lower(temel_ad)
+        temel_asc = _metin_ascii(temel_ad)
+        kelimeler = tuple(w for w in re.split(r"[^a-z0-9]+", asc + " " + _metin_ascii(semt)) if w)
+
+        hat_ozet = ", ".join(hatlar[:4])
+        hat_tum_asc = " ".join(_metin_ascii(h) for h in hatlar)
+
+        indeks.append(
+            {
+                "etiket": etiket,
+                "temel_ad": temel_ad,
+                "semt": semt,
+                "turler": sirali_turler,
+                "rozet": " · ".join(rozet_parcalari),
+                "kisa_ikon": kisa_ikon,
+                "hat_ornekleri": hat_ozet,
+                "hat_tum_asc": hat_tum_asc,
+                "hub_puani": hub_puani,
+                "norm": norm,
+                "ascii": asc,
+                "temel_norm": temel_norm,
+                "temel_asc": temel_asc,
+                "kelimeler_ascii": kelimeler,
+            }
+        )
+
+    indeks.sort(key=lambda k: (-k["hub_puani"], k["norm"]))
+    return indeks
+
+
+def durak_ara(sorgu, arama_indeksi, limit=10):
+    """
+    Kullanıcının yazdığı metne göre (Türkçe karakter duyarsız, çok kelimeli ve
+    önem ağırlıklı) en uygun durak kayıtlarını döndürür.
+    Boş sorguda en önemli ana aktarma merkezlerini döndürür.
+    """
+    q = str(sorgu or "").strip()
+    if not q:
+        return arama_indeksi[:limit]
+
+    q_norm = tr_lower(q)
+    q_asc = _metin_ascii(q)
+    q_parcalar = [w for w in re.split(r"[^a-z0-9]+", q_asc) if w]
+    if not q_parcalar:
+        return arama_indeksi[:limit]
+
+    adaylar = []
+    for kayit in arama_indeksi:
+        t_asc = kayit["temel_asc"]
+        full_asc = kayit["ascii"]
+        kelimeler = kayit["kelimeler_ascii"]
+
+        hat_asc = kayit["hat_tum_asc"]
+        birlesik = f"{full_asc} {hat_asc}"
+        if not all(p in birlesik for p in q_parcalar):
+            continue
+
+        puan = kayit["hub_puani"] * 4
+        if kayit["temel_norm"] == q_norm or kayit["norm"] == q_norm:
+            puan += 6000
+        elif t_asc == q_asc or full_asc == q_asc:
+            puan += 5500
+        elif kayit["temel_norm"].startswith(q_norm):
+            puan += 3400 - min(len(t_asc) * 6, 220)
+        elif t_asc.startswith(q_asc):
+            puan += 3200 - min(len(t_asc) * 6, 220)
+        elif any(k.startswith(q_parcalar[0]) for k in kelimeler):
+            puan += 2600 - min(len(t_asc) * 4, 180)
+        elif q_parcalar[0] in hat_asc.split():
+            puan += 2100
+        else:
+            puan += 1100 - min(len(t_asc) * 4, 180)
+
+        adaylar.append((puan, kayit))
+
+    adaylar.sort(key=lambda x: (-x[0], x[1]["norm"]))
+    return [k for _, k in adaylar[:limit]]
+
+
 def durak_adaylarini_bul(sorgu, duraklar_sozlugu, haric_tut_merkez=None):
     """
     Kullanıcının seçtiği durak adına karşılık gelen durak ID'lerini döndürür.

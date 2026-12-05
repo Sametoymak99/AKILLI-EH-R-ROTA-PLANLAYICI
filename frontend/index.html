@@ -1,0 +1,2182 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rotam İstanbul</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="stops_index.js"></script>
+  <style>
+    :root {
+      --panel-bg: rgba(255, 255, 255, 0.96);
+      --surface: #ffffff;
+      --surface-soft: #f4f6f9;
+      --border: #e5e9f0;
+      --border-focus: #2563eb;
+      --text-main: #0f172a;
+      --text-body: #334155;
+      --text-muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --green: #10b981;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --shadow-float: 0 20px 50px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.06);
+      --shadow-dropdown: 0 16px 36px rgba(15, 23, 42, 0.18);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text-main);
+      background: #e5e9f0;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* TAM EKRAN HARİTA */
+    #map {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+    }
+
+    .leaflet-control-zoom,
+    .leaflet-control-attribution {
+      font-family: 'Inter', sans-serif !important;
+    }
+    .leaflet-control-attribution {
+      background: rgba(255,255,255,0.75) !important;
+      backdrop-filter: blur(6px);
+      font-size: 10px !important;
+      border-radius: 6px 0 0 0;
+    }
+
+    /* SOL ÜST YÜZEN PANEL (GOOGLE MAPS / MOOVIT TARZI) */
+    .floating-shell {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 1000;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      max-height: calc(100vh - 32px);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .floating-shell.collapsed {
+      transform: translateX(calc(-100% + 44px));
+    }
+
+    .floating-panel {
+      width: 416px;
+      max-width: calc(100vw - 68px);
+      max-height: calc(100vh - 32px);
+      background: var(--panel-bg);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      border-radius: 22px;
+      box-shadow: var(--shadow-float);
+      display: flex;
+      flex-direction: column;
+      overflow: visible;
+      position: relative;
+    }
+
+    /* Yükleniyor Çizgisi */
+    .loading-bar {
+      position: absolute;
+      top: 0;
+      left: 18px;
+      right: 18px;
+      height: 3px;
+      border-radius: 3px;
+      overflow: hidden;
+      opacity: 0;
+      transition: opacity 0.2s;
+      pointer-events: none;
+    }
+    .loading-bar.active {
+      opacity: 1;
+    }
+    .loading-bar::after {
+      content: "";
+      display: block;
+      width: 45%;
+      height: 100%;
+      background: linear-gradient(90deg, #2563eb, #06b6d4);
+      border-radius: 3px;
+      animation: slideLoad 1s infinite ease-in-out;
+    }
+    @keyframes slideLoad {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(250%); }
+    }
+
+    .collapse-btn {
+      width: 36px;
+      height: 42px;
+      margin-top: 14px;
+      border: 1px solid rgba(255,255,255,0.9);
+      border-radius: 12px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-body);
+      font-size: 16px;
+      font-weight: 700;
+      transition: background 0.15s, color 0.15s;
+    }
+    .collapse-btn:hover {
+      background: #ffffff;
+      color: var(--primary);
+    }
+
+    /* PANEL ÜST BAŞLIK */
+    .panel-header {
+      padding: 16px 18px 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 14px rgba(37, 99, 235, 0.28);
+      flex-shrink: 0;
+    }
+    .brand-name {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--text-main);
+      line-height: 1.15;
+    }
+    .brand-tag {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+    .weather-chip {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-body);
+      white-space: nowrap;
+    }
+
+    /* SEKME ÇUBUĞU */
+    .nav-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      margin: 0 16px 10px 16px;
+      padding: 4px;
+      background: var(--surface-soft);
+      border-radius: 12px;
+    }
+    .nav-tab {
+      border: none;
+      background: transparent;
+      padding: 7px 4px;
+      border-radius: 9px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.15s;
+      font-family: inherit;
+    }
+    .nav-tab:hover {
+      color: var(--text-main);
+    }
+    .nav-tab.active {
+      background: #ffffff;
+      color: var(--primary);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.07);
+    }
+
+    /* KAYDIRILABİLİR İÇERİK GÖVDESİ */
+    .panel-scroll {
+      overflow-y: auto;
+      overflow-x: visible;
+      padding: 2px 16px 16px 16px;
+      max-height: calc(100vh - 155px);
+      scrollbar-width: thin;
+      scrollbar-color: #cbd5e1 transparent;
+    }
+    .panel-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .panel-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+
+    /* ARAMA KUTULARI ALANI (GOOGLE MAPS ÇİFT KUTU) */
+    .search-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 10px 10px 10px 12px;
+      position: relative;
+    }
+    .search-row-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .inputs-stack {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .autocomplete-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+      background: #ffffff;
+      border: 1.5px solid var(--border);
+      border-radius: 11px;
+      padding: 0 8px 0 10px;
+      height: 42px;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .autocomplete-box:focus-within {
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.13);
+    }
+    .pin-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      margin-right: 9px;
+    }
+    .pin-dot.start {
+      background: var(--green);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+    }
+    .pin-dot.via {
+      background: var(--amber);
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18);
+    }
+    .pin-dot.end {
+      background: var(--red);
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18);
+    }
+
+    .autocomplete-input {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: transparent;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-main);
+      font-family: inherit;
+      min-width: 0;
+    }
+    .autocomplete-input::placeholder {
+      color: #94a3b8;
+      font-weight: 400;
+    }
+
+    .clear-x {
+      border: none;
+      background: transparent;
+      color: #94a3b8;
+      cursor: pointer;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      font-size: 13px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .clear-x.visible {
+      display: inline-flex;
+    }
+    .clear-x:hover {
+      background: #f1f5f9;
+      color: var(--text-main);
+    }
+
+    .swap-circle {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text-body);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      flex-shrink: 0;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+      transition: transform 0.2s, color 0.15s, border-color 0.15s;
+    }
+    .swap-circle:hover {
+      transform: rotate(180deg);
+      color: var(--primary);
+      border-color: var(--primary);
+    }
+
+    /* CANLI AÇILIR ÖNERİ MENÜSÜ */
+    .suggestions-dropdown {
+      position: absolute;
+      top: calc(100% + 5px);
+      left: 0;
+      right: 0;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow-dropdown);
+      z-index: 3000;
+      max-height: 280px;
+      overflow-y: auto;
+      display: none;
+      padding: 5px;
+    }
+    .suggestions-dropdown.open {
+      display: block;
+    }
+    .sug-item {
+      padding: 8px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      transition: background 0.1s;
+    }
+    .sug-item:hover,
+    .sug-item.highlighted {
+      background: var(--primary-soft);
+    }
+    .sug-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .sug-icons {
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+    .sug-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sug-title mark {
+      background: #dbeafe;
+      color: #1d4ed8;
+      border-radius: 2px;
+      padding: 0;
+      font-weight: 800;
+    }
+    #map.dark-tiles .leaflet-tile-pane {
+      filter: invert(93%) hue-rotate(180deg) brightness(96%) contrast(92%);
+    }
+    .sug-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sug-lines {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 2px 6px;
+      border-radius: 6px;
+      flex-shrink: 0;
+      max-width: 105px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* KUTU ALTI KÜÇÜK EYLEMLER */
+    .search-actions-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 8px;
+      gap: 6px;
+    }
+    .mini-link {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 3px 6px;
+      border-radius: 6px;
+      font-family: inherit;
+    }
+    .mini-link:hover {
+      color: var(--primary);
+      background: rgba(37, 99, 235, 0.07);
+    }
+
+    .go-btn {
+      background: var(--primary);
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+      transition: background 0.15s, transform 0.1s;
+    }
+    .go-btn:hover {
+      background: var(--primary-hover);
+    }
+    .go-btn:active {
+      transform: scale(0.98);
+    }
+
+    /* HIZLI KISAYOL ÇİPLERİ */
+    .quick-chips {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 9px 1px 6px 1px;
+      scrollbar-width: none;
+    }
+    .quick-chips::-webkit-scrollbar { display: none; }
+    .q-chip {
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text-body);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.15s;
+    }
+    .q-chip:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    /* FİLTRE VE TARİFE SATIRLARI */
+    .filter-row {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      margin: 6px 0 8px 0;
+    }
+    .mode-pill {
+      flex: 1;
+      min-width: 78px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text-muted);
+      padding: 6px 6px;
+      border-radius: 9px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      font-family: inherit;
+      transition: all 0.15s;
+    }
+    .mode-pill.on {
+      background: #eff6ff;
+      border-color: #93c5fd;
+      color: #1d4ed8;
+    }
+
+    .prefs-bar {
+      display: grid;
+      grid-template-columns: 1.35fr 0.9fr 0.9fr;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .pref-box {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 4px 8px;
+      display: flex;
+      flex-direction: column;
+    }
+    .pref-box label {
+      font-size: 9.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+    }
+    .pref-box select,
+    .pref-box input {
+      border: none;
+      background: transparent;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-main);
+      outline: none;
+      font-family: inherit;
+      margin-top: 1px;
+    }
+
+    /* ALTERNATİF SEÇİCİ KARTLAR */
+    .alt-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .alt-card {
+      border: 1.5px solid var(--border);
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 8px 10px;
+      cursor: pointer;
+      text-align: left;
+      font-family: inherit;
+      transition: all 0.15s;
+    }
+    .alt-card:hover {
+      border-color: #93c5fd;
+    }
+    .alt-card.selected {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .alt-badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 2px;
+    }
+    .alt-time {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+    .alt-sub {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-top: 1px;
+    }
+
+    /* 4'LÜ ÖZET METRİK KUTUSU */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .m-tile {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 8px 6px;
+      text-align: center;
+    }
+    .m-tile.eco {
+      background: #ecfdf5;
+      border-color: #a7f3d0;
+    }
+    .m-val {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+    .m-tile.eco .m-val {
+      color: #047857;
+    }
+    .m-lbl {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      font-weight: 500;
+    }
+
+    .route-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .route-toolbar-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-body);
+    }
+    .toolbar-btns {
+      display: flex;
+      gap: 6px;
+    }
+    .tool-btn {
+      border: 1px solid var(--border);
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-body);
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .tool-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    /* ADIM ADIM ZAMAN ÇİZELGESİ */
+    .steps-list {
+      display: flex;
+      flex-direction: column;
+    }
+    .step-item {
+      display: grid;
+      grid-template-columns: 44px 20px 1fr;
+      gap: 7px;
+      cursor: pointer;
+    }
+    .step-clock {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      padding-top: 10px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .step-rail {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .step-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      margin-top: 11px;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 0 0 1.5px #cbd5e1;
+      flex-shrink: 0;
+    }
+    .step-bar {
+      width: 3px;
+      flex: 1;
+      min-height: 20px;
+      border-radius: 2px;
+      margin-top: 2px;
+      margin-bottom: -9px;
+    }
+    .step-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 9px 11px;
+      margin-bottom: 8px;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .step-item:hover .step-card {
+      border-color: #93c5fd;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08);
+    }
+    .step-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .line-pill {
+      color: #ffffff;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .step-price {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .step-names {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.3;
+    }
+    .step-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .stops-toggle {
+      margin-top: 5px;
+      font-size: 11px;
+      color: var(--primary);
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+    .stops-drawer {
+      display: none;
+      margin-top: 5px;
+      padding: 6px 8px;
+      background: var(--surface-soft);
+      border-radius: 8px;
+      font-size: 10.5px;
+      color: var(--text-body);
+      line-height: 1.45;
+    }
+    .stops-drawer.open {
+      display: block;
+    }
+
+    /* SAĞ ÜST HARİTA STİL SEÇİCİ */
+    .map-top-right {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 900;
+      display: flex;
+      gap: 6px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      padding: 5px;
+      border-radius: 13px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+      border: 1px solid rgba(255,255,255,0.85);
+    }
+    .layer-btn {
+      border: none;
+      background: transparent;
+      padding: 6px 10px;
+      border-radius: 9px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-body);
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .layer-btn.active {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    /* SAĞ ALT KONTROLLER VE LEJAND */
+    .map-bottom-right {
+      position: fixed;
+      bottom: 22px;
+      right: 16px;
+      z-index: 900;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    .zoom-stack {
+      display: flex;
+      flex-direction: column;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.85);
+    }
+    .z-btn {
+      width: 38px;
+      height: 38px;
+      border: none;
+      background: transparent;
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--text-body);
+      cursor: pointer;
+      border-bottom: 1px solid var(--border);
+    }
+    .z-btn:last-child { border-bottom: none; }
+    .z-btn:hover { background: #ffffff; color: var(--primary); }
+
+    .floating-legend {
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      border-radius: 11px;
+      padding: 7px 12px;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.1);
+      display: flex;
+      gap: 10px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-body);
+      border: 1px solid rgba(255,255,255,0.85);
+    }
+    .leg-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .leg-line {
+      width: 12px;
+      height: 4px;
+      border-radius: 2px;
+    }
+
+    /* HARİTA TIKLAMA POPUP KARTI */
+    .map-pick-toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      background: var(--panel-bg);
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(255,255,255,0.9);
+      border-radius: 16px;
+      padding: 10px 14px;
+      box-shadow: var(--shadow-float);
+      display: none;
+      align-items: center;
+      gap: 12px;
+    }
+    .map-pick-toast.show {
+      display: flex;
+    }
+    .pick-info {
+      font-size: 12.5px;
+    }
+    .pick-info strong {
+      display: block;
+      color: var(--text-main);
+    }
+    .pick-info span {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .pick-btns {
+      display: flex;
+      gap: 6px;
+    }
+    .pick-btn {
+      border: none;
+      border-radius: 9px;
+      padding: 7px 11px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      color: #ffffff;
+    }
+    .pick-btn.from { background: var(--green); }
+    .pick-btn.to { background: var(--red); }
+    .pick-close {
+      border: none;
+      background: transparent;
+      color: #94a3b8;
+      cursor: pointer;
+      font-size: 15px;
+      padding: 2px 4px;
+    }
+
+    /* DİĞER SEKMELER (TRAFİK / KAYITLI / YORUMLAR) */
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    .section-box {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .section-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: var(--text-main);
+    }
+    .saved-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin-bottom: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .saved-row:hover { border-color: var(--primary); color: var(--primary); }
+    .del-btn {
+      border: none;
+      background: transparent;
+      color: #94a3b8;
+      cursor: pointer;
+      font-size: 13px;
+      padding: 2px 6px;
+    }
+    .del-btn:hover { color: var(--red); }
+
+    .text-field, .textarea-field {
+      width: 100%;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12.5px;
+      font-family: inherit;
+      background: #ffffff;
+      margin-bottom: 7px;
+      outline: none;
+    }
+    .text-field:focus, .textarea-field:focus { border-color: var(--primary); }
+
+    .empty-msg {
+      font-size: 12px;
+      color: var(--text-muted);
+      text-align: center;
+      padding: 14px 8px;
+    }
+    .error-banner {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #b91c1c;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+
+    @media (max-width: 640px) {
+      .floating-shell { top: 8px; left: 8px; }
+      .floating-panel { width: calc(100vw - 56px); }
+      .map-top-right { top: auto; bottom: 72px; right: 8px; }
+      .floating-legend { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ARKA PLAN TAM EKRAN HARİTA -->
+  <div id="map"></div>
+
+  <!-- SOL ÜST YÜZEN PANEL: ROTAM İSTANBUL -->
+  <div class="floating-shell" id="floatingShell">
+    <div class="floating-panel">
+      <div class="loading-bar" id="loadingBar"></div>
+
+      <!-- Üst Marka Çubuğu -->
+      <div class="panel-header">
+        <div class="brand">
+          <div class="brand-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="6" cy="19" r="3"></circle>
+              <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"></path>
+              <circle cx="18" cy="5" r="3"></circle>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-name">Rotam İstanbul</div>
+            <div class="brand-tag">Akıllı Şehir Ulaşım Rehberi</div>
+          </div>
+        </div>
+        <div class="weather-chip" id="weatherBadge">🌤️ İstanbul</div>
+      </div>
+
+      <!-- Sekmeler -->
+      <div class="nav-tabs">
+        <button class="nav-tab active" data-tab="route">🧭 Rota</button>
+        <button class="nav-tab" data-tab="traffic">🚧 Trafik</button>
+        <button class="nav-tab" data-tab="saved">⭐ Kayıtlı</button>
+        <button class="nav-tab" data-tab="comments">💬 Notlar</button>
+      </div>
+
+      <!-- Kaydırılabilir Sekme İçerikleri -->
+      <div class="panel-scroll">
+
+        <!-- SEKME 1: ROTA PLANLAMA -->
+        <div class="tab-pane active" id="pane-route">
+          <div class="search-card">
+            <div class="search-row-wrap">
+              <div class="inputs-stack">
+                <!-- Nereden -->
+                <div class="autocomplete-box" id="box-from">
+                  <span class="pin-dot start"></span>
+                  <input type="text" class="autocomplete-input" id="input-from" placeholder="Nereden? (Durak, semt veya hat yazın)" autocomplete="off" />
+                  <button class="clear-x" id="clear-from" title="Temizle">✕</button>
+                  <div class="suggestions-dropdown" id="sug-from"></div>
+                </div>
+
+                <!-- Ara Durak (Opsiyonel) -->
+                <div class="autocomplete-box" id="box-via" style="display:none;">
+                  <span class="pin-dot via"></span>
+                  <input type="text" class="autocomplete-input" id="input-via" placeholder="Ara durak yazın (uğrak noktası)" autocomplete="off" />
+                  <button class="clear-x visible" id="clear-via" title="Ara durağı kaldır">✕</button>
+                  <div class="suggestions-dropdown" id="sug-via"></div>
+                </div>
+
+                <!-- Nereye -->
+                <div class="autocomplete-box" id="box-to">
+                  <span class="pin-dot end"></span>
+                  <input type="text" class="autocomplete-input" id="input-to" placeholder="Nereye? (Yazdıkça duraklar açılır)" autocomplete="off" />
+                  <button class="clear-x" id="clear-to" title="Temizle">✕</button>
+                  <div class="suggestions-dropdown" id="sug-to"></div>
+                </div>
+              </div>
+
+              <button class="swap-circle" id="btnSwap" title="Kalkış ve varışı değiştir">⇅</button>
+            </div>
+
+            <div class="search-actions-row">
+              <div>
+                <button class="mini-link" id="btnToggleVia">＋ Ara durak</button>
+                <button class="mini-link" id="btnRandom">🎲 Rastgele</button>
+              </div>
+              <button class="go-btn" id="btnSearch">Rota Bul</button>
+            </div>
+          </div>
+
+          <!-- Popüler Hızlı Kısayollar -->
+          <div class="quick-chips" id="quickChips">
+            <button class="q-chip" data-from="Kadıköy" data-to="Taksim">Kadıköy → Taksim</button>
+            <button class="q-chip" data-from="Mecidiyeköy" data-to="Söğütlüçeşme">Mecidiyeköy → Söğütlüçeşme</button>
+            <button class="q-chip" data-from="Üsküdar" data-to="Çekmeköy">Üsküdar → Çekmeköy</button>
+            <button class="q-chip" data-from="Kadıköy" data-to="SABİHA GÖKÇEN HAVALİMANI (Pendik/Kurtköy)">Kadıköy → Sabiha Gökçen</button>
+            <button class="q-chip" data-from="Beşiktaş" data-to="Kadıköy">Beşiktaş → Kadıköy</button>
+          </div>
+
+          <!-- Ulaşım Araçları Filtresi -->
+          <div class="filter-row" id="modeFilters">
+            <button class="mode-pill on" data-mode="metro">🚇 Metro</button>
+            <button class="mode-pill on" data-mode="metrobus">🚍 Metrobüs</button>
+            <button class="mode-pill on" data-mode="bus">🚌 Otobüs</button>
+            <button class="mode-pill on" data-mode="ferry">⛴️ Vapur</button>
+          </div>
+
+          <!-- Kart Tipi, Saat, Maks Yürüme -->
+          <div class="prefs-bar">
+            <div class="pref-box">
+              <label>💳 İstanbulkart</label>
+              <select id="selFare">
+                <option value="Tam">Tam Kart</option>
+                <option value="Öğrenci">Öğrenci</option>
+                <option value="Öğretmen / 60+">Öğretmen / 60+</option>
+                <option value="65+ Ücretsiz">65+ Ücretsiz</option>
+              </select>
+            </div>
+            <div class="pref-box">
+              <label>🕐 Kalkış</label>
+              <input type="time" id="inpTime" />
+            </div>
+            <div class="pref-box">
+              <label>🚶 Yürüme</label>
+              <select id="selWalk">
+                <option value="6">Maks 6 dk</option>
+                <option value="12" selected>Maks 12 dk</option>
+                <option value="18">Maks 18 dk</option>
+                <option value="25">Maks 25 dk</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Dinamik Sonuç Alanı -->
+          <div id="resultsContainer"></div>
+        </div>
+
+        <!-- SEKME 2: TRAFİK SİMÜLASYONU -->
+        <div class="tab-pane" id="pane-traffic">
+          <div class="section-box">
+            <div class="section-title">🚧 Yol Kapatma & Yoğunluk Simülasyonu</div>
+            <div class="inputs-stack" style="margin-bottom:8px;">
+              <div class="autocomplete-box">
+                <span class="pin-dot via"></span>
+                <input type="text" class="autocomplete-input" id="input-sim1" placeholder="1. Durağı yazarak arayın..." autocomplete="off" />
+                <button class="clear-x" id="clear-sim1">✕</button>
+                <div class="suggestions-dropdown" id="sug-sim1"></div>
+              </div>
+              <div class="autocomplete-box">
+                <span class="pin-dot via"></span>
+                <input type="text" class="autocomplete-input" id="input-sim2" placeholder="2. Durağı yazarak arayın..." autocomplete="off" />
+                <button class="clear-x" id="clear-sim2">✕</button>
+                <div class="suggestions-dropdown" id="sug-sim2"></div>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; font-size:12px; margin-bottom:8px;">
+              <span>Yoğunluk Çarpanı: <strong id="lblFactor">2.5x</strong></span>
+              <input type="range" id="rngFactor" min="1.5" max="5" step="0.5" value="2.5" style="width:140px;" />
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+              <button class="tool-btn" id="btnCloseRoad" style="padding:8px;">🚧 Bağlantıyı Kapat</button>
+              <button class="tool-btn" id="btnSetTraffic" style="padding:8px;">🚦 Yoğunluk Uygula</button>
+            </div>
+          </div>
+          <div class="section-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <span class="section-title" style="margin:0;">Aktif Kısıtlar</span>
+              <button class="mini-link" id="btnResetSim">♻️ Sıfırla</button>
+            </div>
+            <div id="activeSimList" class="empty-msg">Aktif yol kısıtı bulunmuyor.</div>
+          </div>
+        </div>
+
+        <!-- SEKME 3: KAYITLI & GEÇMİŞ -->
+        <div class="tab-pane" id="pane-saved">
+          <div class="section-box">
+            <div class="section-title">⭐ Favori Rotalarım</div>
+            <div id="favList"></div>
+          </div>
+          <div class="section-box">
+            <div class="section-title">🕒 Son Aramalar</div>
+            <div id="histList"></div>
+          </div>
+        </div>
+
+        <!-- SEKME 4: NOTLAR / YORUMLAR -->
+        <div class="tab-pane" id="pane-comments">
+          <div class="section-box">
+            <div class="section-title">💬 Görüş Bırakın</div>
+            <input type="text" class="text-field" id="inpCommentName" placeholder="Adınız" />
+            <textarea class="textarea-field" id="inpCommentMsg" rows="3" placeholder="Deneyiminizi veya önerinizi yazın..."></textarea>
+            <button class="go-btn" id="btnSendComment" style="width:100%;">Gönder</button>
+          </div>
+          <div class="section-box">
+            <div class="section-title">🗣️ Kullanıcı Notları</div>
+            <div id="commentsList"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <button class="collapse-btn" id="btnCollapse" title="Paneli gizle / göster">‹</button>
+  </div>
+
+  <!-- SAĞ ÜST HARİTA KATMAN SEÇİCİ -->
+  <div class="map-top-right">
+    <button class="layer-btn active" data-layer="google">Harita</button>
+    <button class="layer-btn" data-layer="osm">Sokak</button>
+    <button class="layer-btn" data-layer="sat">Uydu</button>
+    <button class="layer-btn" data-layer="dark">Gece</button>
+    <button class="layer-btn" id="btnTrafficOverlay">🚦 Trafik</button>
+  </div>
+
+  <!-- SAĞ ALT YAKINLAŞTIRMA VE LEJAND -->
+  <div class="map-bottom-right">
+    <div class="zoom-stack">
+      <button class="z-btn" id="btnZoomIn" title="Yakınlaştır">＋</button>
+      <button class="z-btn" id="btnZoomOut" title="Uzaklaştır">－</button>
+      <button class="z-btn" id="btnCenterIst" title="İstanbul Merkez">⌖</button>
+    </div>
+    <div class="floating-legend">
+      <span class="leg-item"><span class="leg-line" style="background:#e11d48;"></span>Metro</span>
+      <span class="leg-item"><span class="leg-line" style="background:#d97706;"></span>Metrobüs</span>
+      <span class="leg-item"><span class="leg-line" style="background:#2563eb;"></span>Otobüs</span>
+      <span class="leg-item"><span class="leg-line" style="background:#0284c7;"></span>Vapur</span>
+      <span class="leg-item"><span class="leg-line" style="background:#64748b;"></span>Yürüyüş</span>
+    </div>
+  </div>
+
+  <!-- HARİTAYA TIKLANDIĞINDA AÇILAN HIZLI ATAMA KARTI -->
+  <div class="map-pick-toast" id="mapPickToast">
+    <div class="pick-info">
+      <strong id="pickStopName">Durak</strong>
+      <span id="pickStopDist">0 m uzaklıkta</span>
+    </div>
+    <div class="pick-btns">
+      <button class="pick-btn from" id="btnPickFrom">Buradan Başla</button>
+      <button class="pick-btn to" id="btnPickTo">Buraya Git</button>
+    </div>
+    <button class="pick-close" id="btnPickClose">✕</button>
+  </div>
+
+  <script>
+    // =================================================================
+    // 1. STREAMLIT CUSTOM COMPONENT İKİ YÖNLÜ İLETİŞİM PROTOKOLÜ
+    // =================================================================
+    const StreamlitBridge = {
+      ready() {
+        window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:componentReady", apiVersion: 1 }, "*");
+        this.syncHeight();
+      },
+      syncHeight() {
+        const h = Math.max(window.innerHeight || 820, 700);
+        window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: h }, "*");
+      },
+      send(payload) {
+        document.getElementById("loadingBar").classList.add("active");
+        window.parent.postMessage({
+          isStreamlitMessage: true,
+          type: "streamlit:setComponentValue",
+          value: Object.assign({ _ts: Date.now() }, payload),
+          dataType: "json"
+        }, "*");
+      }
+    };
+
+    // =================================================================
+    // 2. TÜRKÇE / ASCII HIZLI CANLI ARAMA MOTORU (0 ms GECİKME)
+    // =================================================================
+    const TR_ASCII_MAP = {
+      "ı": "i", "İ": "i", "I": "i", "ş": "s", "Ş": "s",
+      "ğ": "g", "Ğ": "g", "ü": "u", "Ü": "u",
+      "ö": "o", "Ö": "o", "ç": "c", "Ç": "c"
+    };
+    function trLower(str) {
+      return String(str || "").replace(/İ/g, "i").replace(/I/g, "ı").toLowerCase();
+    }
+    function foldAscii(str) {
+      return trLower(str).replace(/[ıİşŞğĞüÜöÖçÇ]/g, ch => TR_ASCII_MAP[ch] || ch);
+    }
+    function escHtml(str) {
+      return String(str || "").replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    const STOPS = (window.ROTAM_STOPS_RAW || []).map(r => {
+      const e = r[0], s = r[1], base = e.split(" (")[0];
+      return {
+        e, s, lat: r[2], lon: r[3], i: r[4], h: r[5], ha: r[6], p: r[7],
+        n: trLower(e),
+        a: " " + foldAscii(e + " " + s),
+        tn: trLower(base),
+        ta: foldAscii(base)
+      };
+    });
+    const STOP_BY_LABEL = new Map();
+    STOPS.forEach(s => STOP_BY_LABEL.set(s.e, s));
+
+    function searchStopsInstant(query, limit = 8) {
+      const q = String(query || "").trim();
+      if (!q) {
+        return STOPS.slice(0, limit);
+      }
+      const qNorm = trLower(q);
+      const qAsc = foldAscii(q);
+      const parts = qAsc.split(/[^a-z0-9]+/).filter(Boolean);
+      if (!parts.length) return STOPS.slice(0, limit);
+
+      const matches = [];
+      for (let i = 0; i < STOPS.length; i++) {
+        const s = STOPS[i];
+        const hay = s.a + " " + s.ha;
+        let ok = true;
+        for (let p = 0; p < parts.length; p++) {
+          if (hay.indexOf(parts[p]) === -1) { ok = false; break; }
+        }
+        if (!ok) continue;
+
+        let score = s.p * 4;
+        if (s.tn === qNorm || s.n === qNorm) score += 6000;
+        else if (s.ta === qAsc || s.a === qAsc) score += 5500;
+        else if (s.tn.indexOf(qNorm) === 0) score += 3400 - Math.min(s.ta.length * 6, 220);
+        else if (s.ta.indexOf(qAsc) === 0) score += 3200 - Math.min(s.ta.length * 6, 220);
+        else if (s.a.indexOf(" " + parts[0]) !== -1) score += 2500 - Math.min(s.ta.length * 4, 180);
+        else score += 1100 - Math.min(s.ta.length * 4, 180);
+
+        matches.push({ score, s });
+      }
+      matches.sort((a, b) => b.score - a.score);
+      return matches.slice(0, limit).map(m => m.s);
+    }
+
+    function resolveBestStop(text) {
+      const clean = String(text || "").trim();
+      if (!clean) return null;
+      if (STOP_BY_LABEL.has(clean)) return clean;
+      const res = searchStopsInstant(clean, 1);
+      return res.length ? res[0].e : null;
+    }
+
+    function highlightMatch(label, query) {
+      const safe = escHtml(label);
+      const qAsc = foldAscii(String(query || "").trim());
+      if (!qAsc || qAsc.length < 2) return safe;
+      const rawAsc = foldAscii(label);
+      const idx = rawAsc.indexOf(qAsc);
+      if (idx === -1) return safe;
+      return (
+        escHtml(label.slice(0, idx)) +
+        "<mark>" + escHtml(label.slice(idx, idx + qAsc.length)) + "</mark>" +
+        escHtml(label.slice(idx + qAsc.length))
+      );
+    }
+
+    // =================================================================
+    // 3. HARİTA (LEAFLET) KURULUMU
+    // =================================================================
+    const map = L.map("map", {
+      center: [41.015, 29.005],
+      zoom: 12,
+      zoomControl: false
+    });
+
+    const baseLayers = {
+      google: L.tileLayer("https://mt1.google.com/vt/lyrs=m&hl=tr&x={x}&y={y}&z={z}", {
+        attribution: "Harita Verileri",
+        maxZoom: 20
+      }),
+      osm: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap",
+        maxZoom: 19
+      }),
+      sat: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+        attribution: "&copy; Esri",
+        maxZoom: 19
+      }),
+      dark: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap",
+        maxZoom: 19
+      })
+    };
+    let activeBase = "google";
+    baseLayers.google.addTo(map);
+
+    const trafficLayer = L.tileLayer("https://mt0.google.com/vt/lyrs=h,traffic&hl=tr&x={x}&y={y}&z={z}", {
+      maxZoom: 20,
+      opacity: 0.9
+    });
+    let trafficOn = false;
+
+    const routeLayerGroup = L.layerGroup().addTo(map);
+    const previewPinGroup = L.layerGroup().addTo(map);
+    let clickMarker = null;
+    let pickedStopCandidate = null;
+
+    document.querySelectorAll(".layer-btn[data-layer]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.layer;
+        if (key === activeBase) return;
+        map.removeLayer(baseLayers[activeBase]);
+        baseLayers[key].addTo(map);
+        activeBase = key;
+        document.getElementById("map").classList.toggle("dark-tiles", key === "dark");
+        document.querySelectorAll(".layer-btn[data-layer]").forEach(b => b.classList.toggle("active", b === btn));
+      });
+    });
+
+    document.getElementById("btnTrafficOverlay").addEventListener("click", function() {
+      trafficOn = !trafficOn;
+      if (trafficOn) trafficLayer.addTo(map);
+      else map.removeLayer(trafficLayer);
+      this.classList.toggle("active", trafficOn);
+    });
+
+    document.getElementById("btnZoomIn").addEventListener("click", () => map.zoomIn());
+    document.getElementById("btnZoomOut").addEventListener("click", () => map.zoomOut());
+    document.getElementById("btnCenterIst").addEventListener("click", () => map.flyTo([41.015, 29.005], 12, { duration: 0.7 }));
+
+    // Haritaya tıklayınca 0ms'de en yakın durağı bul
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    map.on("click", (e) => {
+      if (!STOPS.length) return;
+      const { lat, lng } = e.latlng;
+      let best = null, bestD = Infinity;
+      for (let i = 0; i < STOPS.length; i++) {
+        const d = haversineMeters(lat, lng, STOPS[i].lat, STOPS[i].lon);
+        if (d < bestD) { bestD = d; best = STOPS[i]; }
+      }
+      if (!best || bestD > 3000) return;
+
+      pickedStopCandidate = best;
+      if (clickMarker) map.removeLayer(clickMarker);
+      clickMarker = L.circleMarker([best.lat, best.lon], {
+        radius: 8, color: "#2563eb", weight: 3, fillColor: "#ffffff", fillOpacity: 1
+      }).addTo(map);
+
+      document.getElementById("pickStopName").textContent = `${best.i} ${best.e}`;
+      document.getElementById("pickStopDist").textContent = `${Math.round(bestD)} m uzaklıkta · ${best.s}`;
+      document.getElementById("mapPickToast").classList.add("show");
+    });
+
+    document.getElementById("btnPickClose").addEventListener("click", () => {
+      document.getElementById("mapPickToast").classList.remove("show");
+      if (clickMarker) { map.removeLayer(clickMarker); clickMarker = null; }
+    });
+    document.getElementById("btnPickFrom").addEventListener("click", () => {
+      if (!pickedStopCandidate) return;
+      setInputValue("from", pickedStopCandidate.e);
+      document.getElementById("mapPickToast").classList.remove("show");
+      triggerRouteSearch();
+    });
+    document.getElementById("btnPickTo").addEventListener("click", () => {
+      if (!pickedStopCandidate) return;
+      setInputValue("to", pickedStopCandidate.e);
+      document.getElementById("mapPickToast").classList.remove("show");
+      triggerRouteSearch();
+    });
+
+    // =================================================================
+    // 4. CANLI OTOMATİK TAMAMLAMA BİLEŞENİ (HER HARFTE ANINDA AÇILIR)
+    // =================================================================
+    function setupAutocomplete(key, onPicked) {
+      const inp = document.getElementById(`input-${key}`);
+      const sug = document.getElementById(`sug-${key}`);
+      const clr = document.getElementById(`clear-${key}`);
+      let items = [];
+      let hi = -1;
+
+      function syncClear() {
+        if (key === "via") return;
+        clr.classList.toggle("visible", inp.value.length > 0);
+      }
+
+      function renderDropdown() {
+        items = searchStopsInstant(inp.value, 8);
+        hi = items.length ? 0 : -1;
+        if (!items.length) {
+          sug.innerHTML = `<div class="empty-msg">Eşleşen durak bulunamadı</div>`;
+          sug.classList.add("open");
+          return;
+        }
+        sug.innerHTML = items.map((item, idx) => `
+          <div class="sug-item ${idx === 0 ? 'highlighted' : ''}" data-idx="${idx}">
+            <div class="sug-left">
+              <span class="sug-icons">${escHtml(item.i)}</span>
+              <div style="min-width:0;">
+                <div class="sug-title">${highlightMatch(item.e, inp.value)}</div>
+                <div class="sug-sub">${escHtml(item.s)}</div>
+              </div>
+            </div>
+            ${item.h ? `<span class="sug-lines">${escHtml(item.h)}</span>` : ""}
+          </div>
+        `).join("");
+        sug.classList.add("open");
+
+        sug.querySelectorAll(".sug-item").forEach(el => {
+          el.addEventListener("mousedown", (ev) => {
+            ev.preventDefault();
+            const chosen = items[Number(el.dataset.idx)];
+            pickItem(chosen);
+          });
+        });
+      }
+
+      function pickItem(chosen) {
+        if (!chosen) return;
+        inp.value = chosen.e;
+        syncClear();
+        sug.classList.remove("open");
+        previewPinGroup.clearLayers();
+        L.circleMarker([chosen.lat, chosen.lon], {
+          radius: 7, color: "#2563eb", weight: 3, fillColor: "#60a5fa", fillOpacity: 0.9
+        }).addTo(previewPinGroup);
+        if (onPicked) onPicked(chosen);
+      }
+
+      inp.addEventListener("focus", () => {
+        inp.select();
+        renderDropdown();
+      });
+      inp.addEventListener("input", () => {
+        syncClear();
+        renderDropdown();
+      });
+      inp.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowDown") {
+          ev.preventDefault();
+          if (!sug.classList.contains("open")) renderDropdown();
+          else if (items.length) {
+            hi = (hi + 1) % items.length;
+            updateHighlight();
+          }
+        } else if (ev.key === "ArrowUp") {
+          ev.preventDefault();
+          if (items.length) {
+            hi = (hi - 1 + items.length) % items.length;
+            updateHighlight();
+          }
+        } else if (ev.key === "Enter") {
+          ev.preventDefault();
+          if (sug.classList.contains("open") && hi >= 0 && items[hi]) {
+            pickItem(items[hi]);
+          } else {
+            const resolved = resolveBestStop(inp.value);
+            if (resolved) inp.value = resolved;
+            sug.classList.remove("open");
+            if (onPicked) onPicked(STOP_BY_LABEL.get(inp.value));
+          }
+        } else if (ev.key === "Escape") {
+          sug.classList.remove("open");
+        }
+      });
+      inp.addEventListener("blur", () => {
+        setTimeout(() => sug.classList.remove("open"), 150);
+      });
+
+      function updateHighlight() {
+        sug.querySelectorAll(".sug-item").forEach((el, i) => {
+          el.classList.toggle("highlighted", i === hi);
+          if (i === hi) el.scrollIntoView({ block: "nearest" });
+        });
+      }
+
+      if (key !== "via") {
+        clr.addEventListener("click", () => {
+          inp.value = "";
+          syncClear();
+          inp.focus();
+          renderDropdown();
+        });
+      }
+      syncClear();
+    }
+
+    function setInputValue(key, val) {
+      const inp = document.getElementById(`input-${key}`);
+      inp.value = val || "";
+      const clr = document.getElementById(`clear-${key}`);
+      if (clr && key !== "via") clr.classList.toggle("visible", inp.value.length > 0);
+    }
+
+    setupAutocomplete("from", () => {
+      if (document.getElementById("input-to").value.trim()) triggerRouteSearch();
+    });
+    setupAutocomplete("to", () => {
+      if (document.getElementById("input-from").value.trim()) triggerRouteSearch();
+    });
+    setupAutocomplete("via", () => triggerRouteSearch());
+    setupAutocomplete("sim1", null);
+    setupAutocomplete("sim2", null);
+
+    // =================================================================
+    // 5. İSTANBULKART ÜCRET & SAAT HESAPLAYICI (ANINDA TARAYICIDA)
+    // =================================================================
+    const FARES = {
+      "Tam": { label: "Tam Kart", first: 27.00, tr: [19.33, 14.67, 9.68], mb: 40.08, mar: 44.27 },
+      "Öğrenci": { label: "Öğrenci", first: 13.18, tr: [5.78, 5.46, 4.62], mb: 13.18, mar: 13.18 },
+      "Öğretmen / 60+": { label: "Sosyal Kart", first: 19.33, tr: [11.60, 8.80, 5.80], mb: 21.98, mar: 24.50 },
+      "65+ Ücretsiz": { label: "Ücretsiz", first: 0, tr: [0, 0, 0], mb: 0, mar: 0 }
+    };
+
+    function parseStartClock() {
+      const raw = document.getElementById("inpTime").value || "09:00";
+      const [hh, mm] = raw.split(":").map(Number);
+      return (hh * 60) + (mm || 0);
+    }
+    function fmtClock(totalMins) {
+      const m = ((Math.round(totalMins) % 1440) + 1440) % 1440;
+      const hh = String(Math.floor(m / 60)).padStart(2, "0");
+      const mm = String(m % 60).padStart(2, "0");
+      return `${hh}:${mm}`;
+    }
+
+    function recomputeAltPricing(alt) {
+      const fareKey = document.getElementById("selFare").value;
+      const f = FARES[fareKey] || FARES["Tam"];
+      let curMin = parseStartClock();
+      let boarded = 0;
+      let totalPrice = 0;
+
+      alt.detaylar.forEach(step => {
+        step.start_clock = fmtClock(curMin);
+        curMin += step.time;
+        step.end_clock = fmtClock(curMin);
+
+        if (step.raw_type === "walking") {
+          step.price_label = "Ücretsiz";
+        } else {
+          let p = 0;
+          if (step.raw_type === "metrobus") {
+            p = boarded === 0 ? f.mb : f.tr[0];
+          } else if (String(step.line).toUpperCase() === "MARMARAY") {
+            p = boarded === 0 ? f.mar : f.tr[0];
+          } else if (boarded === 0) {
+            p = f.first;
+          } else {
+            p = f.tr[Math.min(boarded - 1, f.tr.length - 1)];
+          }
+          totalPrice += p;
+          step.price_label = p === 0 ? "Ücretsiz" : (boarded === 0 ? `${p.toFixed(2)} ₺` : `${p.toFixed(2)} ₺ · Aktarma`);
+          boarded += 1;
+        }
+      });
+      alt.fiyat = totalPrice;
+      alt.varis_saati = fmtClock(curMin);
+      alt.tarife_etiket = f.label;
+    }
+
+    // =================================================================
+    // 6. ROTA ÇİZİMİ VE SONUÇ PANELİ RENDER
+    // =================================================================
+    let currentState = {
+      alternatives: [],
+      activeAltIdx: 0,
+      from: "Kadıköy",
+      to: "Taksim",
+      via: null,
+      error: null
+    };
+    let stepPolylines = [];
+
+    function drawSelectedAlternative() {
+      routeLayerGroup.clearLayers();
+      previewPinGroup.clearLayers();
+      stepPolylines = [];
+
+      const alts = currentState.alternatives || [];
+      if (!alts.length) return;
+      const alt = alts[Math.min(currentState.activeAltIdx, alts.length - 1)];
+      const allPts = [];
+
+      alt.detaylar.forEach((seg, idx) => {
+        const pts = seg.path_coords || [];
+        pts.forEach(p => allPts.push(p));
+        const isWalk = seg.raw_type === "walking";
+
+        if (!isWalk) {
+          L.polyline(pts, {
+            color: "#ffffff", weight: 10, opacity: 0.9, lineJoin: "round", lineCap: "round"
+          }).addTo(routeLayerGroup);
+        }
+
+        const poly = L.polyline(pts, {
+          color: seg.color,
+          weight: isWalk ? 4 : 6,
+          opacity: 0.95,
+          dashArray: isWalk ? "7, 9" : null,
+          lineJoin: "round",
+          lineCap: "round"
+        }).bindTooltip(`${seg.icon} ${seg.type_name} · ${Math.round(seg.time)} dk`).addTo(routeLayerGroup);
+
+        stepPolylines.push(poly);
+
+        if (idx > 0 && pts.length) {
+          L.circleMarker(pts[0], {
+            radius: 6.5, color: seg.color, weight: 3, fillColor: "#ffffff", fillOpacity: 1
+          }).bindTooltip(`Aktarma: ${seg.from}`).addTo(routeLayerGroup);
+        }
+      });
+
+      if (alt.detaylar.length) {
+        const firstPt = alt.detaylar[0].path_coords[0];
+        const lastSeg = alt.detaylar[alt.detaylar.length - 1];
+        const lastPt = lastSeg.path_coords[lastSeg.path_coords.length - 1];
+
+        const startIcon = L.divIcon({
+          className: "",
+          html: `<div style="width:18px;height:18px;border-radius:50%;background:#10b981;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.3);"></div>`,
+          iconSize: [18, 18], iconAnchor: [9, 9]
+        });
+        const endIcon = L.divIcon({
+          className: "",
+          html: `<div style="width:20px;height:20px;border-radius:50%;background:#ef4444;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.35);"></div>`,
+          iconSize: [20, 20], iconAnchor: [10, 10]
+        });
+
+        L.marker(firstPt, { icon: startIcon }).bindPopup(`<b>Kalkış:</b> ${escHtml(alt.detaylar[0].from)}`).addTo(routeLayerGroup);
+        L.marker(lastPt, { icon: endIcon }).bindPopup(`<b>Varış:</b> ${escHtml(lastSeg.to)}`).addTo(routeLayerGroup);
+      }
+
+      if (allPts.length > 1) {
+        map.fitBounds(allPts, { paddingTopLeft: [440, 40], paddingBottomRight: [50, 50], maxZoom: 15 });
+      }
+    }
+
+    function renderResultsUI() {
+      const box = document.getElementById("resultsContainer");
+      const alts = currentState.alternatives || [];
+
+      if (currentState.error) {
+        box.innerHTML = `<div class="error-banner">${escHtml(currentState.error)}</div>`;
+        return;
+      }
+      if (!alts.length) {
+        box.innerHTML = `<div class="empty-msg">Yukarıdan durak yazarak veya haritaya tıklayarak rotanızı oluşturun.</div>`;
+        return;
+      }
+
+      alts.forEach(recomputeAltPricing);
+      const idx = Math.min(currentState.activeAltIdx, alts.length - 1);
+      const res = alts[idx];
+
+      const altCardsHtml = alts.length > 1 ? `
+        <div class="alt-cards">
+          ${alts.map((a, i) => `
+            <button class="alt-card ${i === idx ? 'selected' : ''}" data-alt="${i}">
+              <div class="alt-badge">${escHtml(a.etiketler[0])}</div>
+              <div class="alt-time">${Math.round(a.sure)} dk</div>
+              <div class="alt-sub">${a.aktarma === 0 ? 'Aktarmasız' : a.aktarma + ' aktarma'} · ${a.fiyat.toFixed(0)} ₺</div>
+            </button>
+          `).join("")}
+        </div>
+      ` : "";
+
+      const favs = getFavs();
+      const isFav = favs.some(f => f.from === currentState.from && f.to === currentState.to);
+
+      const stepsHtml = res.detaylar.map((s, sIdx) => {
+        const hasStops = s.passed_stops && s.passed_stops.length > 2;
+        const altLines = s.alt_lines && s.alt_lines.length ? ` · Alternatif: ${escHtml(s.alt_lines.join(", "))}` : "";
+        return `
+          <div class="step-item" data-step="${sIdx}">
+            <div class="step-clock">${s.start_clock}</div>
+            <div class="step-rail">
+              <div class="step-dot" style="background:${s.color};"></div>
+              ${sIdx < res.detaylar.length - 1 ? `<div class="step-bar" style="background:${s.color};"></div>` : ""}
+            </div>
+            <div class="step-card">
+              <div class="step-head">
+                <span class="line-pill" style="background:${s.color};">${s.icon} ${escHtml(s.badge)}</span>
+                <span class="step-price">${escHtml(s.price_label)}</span>
+              </div>
+              <div class="step-names">${escHtml(s.from)} → ${escHtml(s.to)}</div>
+              <div class="step-meta">${escHtml(s.type_name)} · ${s.stops_count} durak · ${Math.round(s.time)} dk (${s.end_clock})${altLines}</div>
+              ${hasStops ? `
+                <div class="stops-toggle" data-drawer="dr-${sIdx}">▾ ${s.passed_stops.length} durağı göster</div>
+                <div class="stops-drawer" id="dr-${sIdx}">${s.passed_stops.map(escHtml).join(" → ")}</div>
+              ` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      box.innerHTML = `
+        ${altCardsHtml}
+        <div class="metrics-grid">
+          <div class="m-tile">
+            <div class="m-val">${Math.round(res.sure)} dk</div>
+            <div class="m-lbl">~${res.varis_saati} varış</div>
+          </div>
+          <div class="m-tile">
+            <div class="m-val">${res.fiyat.toFixed(2)} ₺</div>
+            <div class="m-lbl">${escHtml(res.tarife_etiket)}</div>
+          </div>
+          <div class="m-tile">
+            <div class="m-val">${res.aktarma === 0 ? "Direkt" : res.aktarma + " Akt."}</div>
+            <div class="m-lbl">🚶 ${Math.round(res.yurume_dk)} dk yürüme</div>
+          </div>
+          <div class="m-tile eco">
+            <div class="m-val">${res.dist.toFixed(1)} km</div>
+            <div class="m-lbl">🌱 ${res.co2.toFixed(2)} kg CO₂</div>
+          </div>
+        </div>
+
+        <div class="route-toolbar">
+          <span class="route-toolbar-title">Adım Adım Yol Tarifi</span>
+          <div class="toolbar-btns">
+            <button class="tool-btn" id="btnFavRoute">${isFav ? "★ Kayıtlı" : "☆ Kaydet"}</button>
+            <button class="tool-btn" id="btnDownloadTxt">📥 İndir</button>
+          </div>
+        </div>
+
+        <div class="steps-list">${stepsHtml}</div>
+      `;
+
+      box.querySelectorAll(".alt-card").forEach(btn => {
+        btn.addEventListener("click", () => {
+          currentState.activeAltIdx = Number(btn.dataset.alt);
+          renderResultsUI();
+          drawSelectedAlternative();
+        });
+      });
+
+      box.querySelectorAll(".stops-toggle").forEach(tg => {
+        tg.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          const dr = document.getElementById(tg.dataset.drawer);
+          dr.classList.toggle("open");
+        });
+      });
+
+      box.querySelectorAll(".step-item").forEach(item => {
+        item.addEventListener("click", () => {
+          const i = Number(item.dataset.step);
+          const poly = stepPolylines[i];
+          if (poly) map.fitBounds(poly.getBounds(), { paddingTopLeft: [440, 60], paddingBottomRight: [60, 60], maxZoom: 16 });
+        });
+      });
+
+      document.getElementById("btnFavRoute").addEventListener("click", () => {
+        toggleFav(currentState.from, currentState.to);
+        renderResultsUI();
+        renderSavedLists();
+      });
+
+      document.getElementById("btnDownloadTxt").addEventListener("click", () => {
+        const lines = [
+          "ROTAM İSTANBUL — YOL TARİFİ",
+          "============================================",
+          `Kalkış : ${currentState.from}`,
+          `Varış  : ${currentState.to}`,
+          `Süre   : ${Math.round(res.sure)} dk (Varış: ~${res.varis_saati})`,
+          `Tutar  : ${res.fiyat.toFixed(2)} ₺ (${res.tarife_etiket})`,
+          `Mesafe : ${res.dist.toFixed(1)} km | CO2 Tasarrufu: ${res.co2.toFixed(2)} kg`,
+          "--------------------------------------------",
+          ...res.detaylar.map((s, n) => `${n+1}. [${s.start_clock}-${s.end_clock}] ${s.type_name}: ${s.from} -> ${s.to} (${s.stops_count} durak, ${s.price_label})`)
+        ];
+        const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "rotam_istanbul_tarif.txt";
+        a.click();
+      });
+    }
+
+    // =================================================================
+    // 7. FAVORİLER, GEÇMİŞ VE KULLANICI ETKİLEŞİMLERİ
+    // =================================================================
+    function getFavs() {
+      try { return JSON.parse(localStorage.getItem("rotam_favs") || "[]"); } catch { return []; }
+    }
+    function toggleFav(from, to) {
+      let favs = getFavs();
+      const idx = favs.findIndex(f => f.from === from && f.to === to);
+      if (idx >= 0) favs.splice(idx, 1);
+      else favs.unshift({ from, to });
+      try { localStorage.setItem("rotam_favs", JSON.stringify(favs.slice(0, 15))); } catch {}
+    }
+    function pushHistory(from, to) {
+      try {
+        let hist = JSON.parse(localStorage.getItem("rotam_hist") || "[]");
+        hist = hist.filter(h => !(h.from === from && h.to === to));
+        hist.unshift({ from, to });
+        localStorage.setItem("rotam_hist", JSON.stringify(hist.slice(0, 10)));
+      } catch {}
+    }
+    function renderSavedLists() {
+      const favBox = document.getElementById("favList");
+      const histBox = document.getElementById("histList");
+      const favs = getFavs();
+      let hist = [];
+      try { hist = JSON.parse(localStorage.getItem("rotam_hist") || "[]"); } catch {}
+
+      favBox.innerHTML = favs.length ? favs.map((f, i) => `
+        <div class="saved-row" data-f="${escHtml(f.from)}" data-t="${escHtml(f.to)}">
+          <span>★ ${escHtml(f.from)} → ${escHtml(f.to)}</span>
+          <button class="del-btn" data-del="${i}">✕</button>
+        </div>
+      `).join("") : `<div class="empty-msg">Henüz favori rota kaydetmediniz.</div>`;
+
+      histBox.innerHTML = hist.length ? hist.map(h => `
+        <div class="saved-row" data-f="${escHtml(h.from)}" data-t="${escHtml(h.to)}">
+          <span>↺ ${escHtml(h.from)} → ${escHtml(h.to)}</span>
+        </div>
+      `).join("") : `<div class="empty-msg">Henüz arama geçmişi yok.</div>`;
+
+      document.querySelectorAll("#pane-saved .saved-row").forEach(row => {
+        row.addEventListener("click", (ev) => {
+          if (ev.target.dataset.del !== undefined) {
+            const f = getFavs();
+            f.splice(Number(ev.target.dataset.del), 1);
+            try { localStorage.setItem("rotam_favs", JSON.stringify(f)); } catch {}
+            renderSavedLists();
+            renderResultsUI();
+            return;
+          }
+          setInputValue("from", row.dataset.f);
+          setInputValue("to", row.dataset.t);
+          switchTab("route");
+          triggerRouteSearch();
+        });
+      });
+    }
+
+    // Sekme geçişleri
+    function switchTab(tabId) {
+      document.querySelectorAll(".nav-tab").forEach(t => t.classList.toggle("active", t.dataset.tab === tabId));
+      document.querySelectorAll(".tab-pane").forEach(p => p.classList.toggle("active", p.id === `pane-${tabId}`));
+      if (tabId === "saved") renderSavedLists();
+    }
+    document.querySelectorAll(".nav-tab").forEach(t => {
+      t.addEventListener("click", () => switchTab(t.dataset.tab));
+    });
+
+    // Panel daralt/genişlet
+    document.getElementById("btnCollapse").addEventListener("click", function() {
+      const shell = document.getElementById("floatingShell");
+      shell.classList.toggle("collapsed");
+      this.textContent = shell.classList.contains("collapsed") ? "›" : "‹";
+    });
+
+    // Ara durak aç/kapa
+    let viaVisible = false;
+    function setViaVisibility(v) {
+      viaVisible = v;
+      document.getElementById("box-via").style.display = v ? "flex" : "none";
+      document.getElementById("btnToggleVia").textContent = v ? "－ Ara durağı kaldır" : "＋ Ara durak";
+      if (!v) document.getElementById("input-via").value = "";
+    }
+    document.getElementById("btnToggleVia").addEventListener("click", () => setViaVisibility(!viaVisible));
+    document.getElementById("clear-via").addEventListener("click", () => {
+      setViaVisibility(false);
+      triggerRouteSearch();
+    });
+
+    // Yön değiştir
+    document.getElementById("btnSwap").addEventListener("click", () => {
+      const a = document.getElementById("input-from").value;
+      const b = document.getElementById("input-to").value;
+      setInputValue("from", b);
+      setInputValue("to", a);
+      triggerRouteSearch();
+    });
+
+    // Rastgele rota
+    document.getElementById("btnRandom").addEventListener("click", () => {
+      const pool = STOPS.slice(0, Math.min(STOPS.length, 220));
+      if (pool.length < 2) return;
+      const a = pool[Math.floor(Math.random() * pool.length)];
+      let b = pool[Math.floor(Math.random() * pool.length)];
+      while (b.e === a.e) b = pool[Math.floor(Math.random() * pool.length)];
+      setInputValue("from", a.e);
+      setInputValue("to", b.e);
+      triggerRouteSearch();
+    });
+
+    // Hızlı kısayol çipleri
+    document.querySelectorAll(".q-chip").forEach(chip => {
+      chip.addEventListener("click", () => {
+        setInputValue("from", resolveBestStop(chip.dataset.from) || chip.dataset.from);
+        setInputValue("to", resolveBestStop(chip.dataset.to) || chip.dataset.to);
+        triggerRouteSearch();
+      });
+    });
+
+    // Ulaşım modu hapları
+    document.querySelectorAll(".mode-pill").forEach(pill => {
+      pill.addEventListener("click", () => {
+        const activeCount = document.querySelectorAll(".mode-pill.on").length;
+        if (pill.classList.contains("on") && activeCount <= 1) return;
+        pill.classList.toggle("on");
+        triggerRouteSearch();
+      });
+    });
+
+    // Kart tipi veya saat değişince anında tarayıcıda güncelle
+    document.getElementById("selFare").addEventListener("change", () => renderResultsUI());
+    document.getElementById("inpTime").addEventListener("change", () => renderResultsUI());
+    document.getElementById("selWalk").addEventListener("change", () => triggerRouteSearch());
+    document.getElementById("btnSearch").addEventListener("click", () => triggerRouteSearch());
+
+    function getSelectedModes() {
+      return Array.from(document.querySelectorAll(".mode-pill.on")).map(el => el.dataset.mode);
+    }
+
+    function triggerRouteSearch() {
+      const rawFrom = document.getElementById("input-from").value;
+      const rawTo = document.getElementById("input-to").value;
+      const resolvedFrom = resolveBestStop(rawFrom);
+      const resolvedTo = resolveBestStop(rawTo);
+      if (!resolvedFrom || !resolvedTo) return;
+
+      setInputValue("from", resolvedFrom);
+      setInputValue("to", resolvedTo);
+
+      let resolvedVia = null;
+      if (viaVisible && document.getElementById("input-via").value.trim()) {
+        resolvedVia = resolveBestStop(document.getElementById("input-via").value);
+        if (resolvedVia) document.getElementById("input-via").value = resolvedVia;
+      }
+
+      pushHistory(resolvedFrom, resolvedTo);
+      StreamlitBridge.send({
+        action: "route",
+        from: resolvedFrom,
+        to: resolvedTo,
+        via: resolvedVia,
+        modes: getSelectedModes(),
+        maxWalk: Number(document.getElementById("selWalk").value || 12)
+      });
+    }
+
+    // Trafik simülasyonu kontrolleri
+    document.getElementById("rngFactor").addEventListener("input", function() {
+      document.getElementById("lblFactor").textContent = Number(this.value).toFixed(1) + "x";
+    });
+    document.getElementById("btnCloseRoad").addEventListener("click", () => {
+      const s1 = resolveBestStop(document.getElementById("input-sim1").value);
+      const s2 = resolveBestStop(document.getElementById("input-sim2").value);
+      if (!s1 || !s2) return;
+      StreamlitBridge.send({
+        action: "close_road", s1, s2,
+        from: resolveBestStop(document.getElementById("input-from").value),
+        to: resolveBestStop(document.getElementById("input-to").value),
+        modes: getSelectedModes(),
+        maxWalk: Number(document.getElementById("selWalk").value || 12)
+      });
+    });
+    document.getElementById("btnSetTraffic").addEventListener("click", () => {
+      const s1 = resolveBestStop(document.getElementById("input-sim1").value);
+      const s2 = resolveBestStop(document.getElementById("input-sim2").value);
+      if (!s1 || !s2) return;
+      StreamlitBridge.send({
+        action: "set_traffic", s1, s2,
+        factor: Number(document.getElementById("rngFactor").value),
+        from: resolveBestStop(document.getElementById("input-from").value),
+        to: resolveBestStop(document.getElementById("input-to").value),
+        modes: getSelectedModes(),
+        maxWalk: Number(document.getElementById("selWalk").value || 12)
+      });
+    });
+    document.getElementById("btnResetSim").addEventListener("click", () => {
+      StreamlitBridge.send({
+        action: "reset_sim",
+        from: resolveBestStop(document.getElementById("input-from").value),
+        to: resolveBestStop(document.getElementById("input-to").value),
+        modes: getSelectedModes(),
+        maxWalk: Number(document.getElementById("selWalk").value || 12)
+      });
+    });
+
+    // Yorum gönderme
+    document.getElementById("btnSendComment").addEventListener("click", () => {
+      const name = document.getElementById("inpCommentName").value.trim();
+      const msg = document.getElementById("inpCommentMsg").value.trim();
+      if (!name || !msg) return;
+      document.getElementById("inpCommentMsg").value = "";
+      StreamlitBridge.send({
+        action: "add_comment", name, comment: msg,
+        from: currentState.from, to: currentState.to,
+        modes: getSelectedModes(),
+        maxWalk: Number(document.getElementById("selWalk").value || 12)
+      });
+    });
+
+    // =================================================================
+    // 8. PYTHON'DAN GELEN VERİYİ KARŞILAMA (RENDER EVENT)
+    // =================================================================
+    let initializedOnce = false;
+
+    function onStreamlitRender(args) {
+      document.getElementById("loadingBar").classList.remove("active");
+      if (!args) return;
+
+      if (args.weather) {
+        document.getElementById("weatherBadge").textContent = args.weather;
+      }
+
+      if (!initializedOnce) {
+        const now = new Date();
+        document.getElementById("inpTime").value =
+          String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+        setInputValue("from", args.from_stop || "Kadıköy");
+        setInputValue("to", args.to_stop || "Taksim");
+        initializedOnce = true;
+      } else if (args.from_stop && args.to_stop) {
+        if (document.activeElement !== document.getElementById("input-from")) {
+          setInputValue("from", args.from_stop);
+        }
+        if (document.activeElement !== document.getElementById("input-to")) {
+          setInputValue("to", args.to_stop);
+        }
+      }
+
+      currentState = {
+        alternatives: args.alternatives || [],
+        activeAltIdx: 0,
+        from: args.from_stop || "",
+        to: args.to_stop || "",
+        via: args.via_stop || null,
+        error: args.error || null
+      };
+
+      // Aktif trafik simülasyon listesi
+      const simRules = args.sim_rules || [];
+      const simBox = document.getElementById("activeSimList");
+      simBox.innerHTML = simRules.length
+        ? simRules.map(r => `<div style="font-size:11.5px; padding:4px 0; text-align:left;">${escHtml(r)}</div>`).join("")
+        : "Aktif yol kısıtı bulunmuyor.";
+
+      // Yorumlar listesi
+      const comments = args.comments || [];
+      const comBox = document.getElementById("commentsList");
+      comBox.innerHTML = comments.length
+        ? comments.map(c => `
+          <div style="background:#fff; border:1px solid var(--border); border-radius:9px; padding:8px 10px; margin-bottom:6px; text-align:left;">
+            <div style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:2px;">
+              <strong>${escHtml(c.name)}</strong>
+              <span style="color:#94a3b8;">${escHtml(c.date)}</span>
+            </div>
+            <div style="font-size:12px; color:#334155;">${escHtml(c.comment)}</div>
+          </div>
+        `).join("")
+        : `<div class="empty-msg">Henüz not bırakılmamış.</div>`;
+
+      renderResultsUI();
+      drawSelectedAlternative();
+      StreamlitBridge.syncHeight();
+    }
+
+    window.addEventListener("message", (event) => {
+      if (event.data && event.data.type === "streamlit:render") {
+        onStreamlitRender(event.data.args);
+      }
+    });
+    window.addEventListener("resize", () => {
+      map.invalidateSize();
+      StreamlitBridge.syncHeight();
+    });
+
+    StreamlitBridge.ready();
+  </script>
+</body>
+</html>

@@ -1,11 +1,11 @@
-# 🚇 Akıllı Şehir Rota Planlayıcı — İstanbul
+# 🧭 Rotam İstanbul — Akıllı Şehir Rota Planlayıcı
 
 [![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://akilli-eh-r-rota-planlayici-vweyvngll2u9pcrtthfxet.streamlit.app/)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
-![Streamlit](https://img.shields.io/badge/Streamlit-1.x-FF4B4B?logo=streamlit&logoColor=white)
-![Folium](https://img.shields.io/badge/Harita-Folium%20%2F%20Leaflet-77B829)
+![Streamlit](https://img.shields.io/badge/Streamlit-Custom%20Component-FF4B4B?logo=streamlit&logoColor=white)
+![Leaflet](https://img.shields.io/badge/Harita-Leaflet%20Full--Screen-199900)
 
-İstanbul'un çok modlu toplu ulaşım ağı (**Metro, Marmaray, Metrobüs, İETT Otobüs ve Şehir Hatları Vapurları**) üzerinde çalışan; süre, aktarma sayısı, **İstanbulkart ücreti** ve **karbon ($\text{CO}_2$) tasarrufunu** birlikte hesaplayan akıllı rota planlama uygulaması.
+**Rotam İstanbul**, İstanbul'un çok modlu toplu ulaşım ağı (**Metro, Marmaray, Metrobüs, İETT Otobüs ve Şehir Hatları Vapurları**) üzerinde tam ekran harita + yüzen modern panel arayüzüyle çalışan; harf yazdıkça anında açılan durak arama, **İstanbulkart ücreti** ve **karbon ($\text{CO}_2$) tasarrufu** analizini birleştiren akıllı rota planlayıcıdır.
 
 🔗 **Canlı Uygulama:** [akilli-eh-r-rota-planlayici-vweyvngll2u9pcrtthfxet.streamlit.app](https://akilli-eh-r-rota-planlayici-vweyvngll2u9pcrtthfxet.streamlit.app/)
 

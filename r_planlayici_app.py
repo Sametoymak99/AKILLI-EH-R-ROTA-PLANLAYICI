@@ -996,6 +996,8 @@ def durak_arama_indeksi_olustur(duraklar_sozlugu, etiket_haritasi=None):
                 "etiket": etiket,
                 "temel_ad": temel_ad,
                 "semt": semt,
+                "lat": round(d0.lat, 5),
+                "lon": round(d0.lon, 5),
                 "turler": sirali_turler,
                 "rozet": " · ".join(rozet_parcalari),
                 "kisa_ikon": kisa_ikon,
